@@ -1,0 +1,84 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NexaFlow</title>
+<style>
+body{font-family:Arial;background:#f1f5f9;margin:0;color:#172554}
+header{background:#172554;color:white;padding:25px}
+main{padding:16px;max-width:700px;margin:auto}
+.card{background:white;padding:18px;border-radius:14px;margin:15px 0}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#eff6ff;padding:14px;border-radius:10px}
+h2{color:#2563eb}
+input,button{box-sizing:border-box;width:100%;padding:13px;margin:7px 0;border-radius:8px}
+input{border:1px solid #cbd5e1}
+button{background:#2563eb;color:white;border:0;font-weight:bold}
+.item{padding:10px;border-bottom:1px solid #ddd}
+</style>
+</head>
+<body>
+<header>
+<h1>🚀 NexaFlow</h1>
+<p>La gestion intelligente de votre entreprise</p>
+</header>
+<main>
+<div class="card">
+<h3>Tableau de bord</h3>
+<div class="stats">
+<div class="stat">Clients<h2 id="clients">0</h2></div>
+<div class="stat">Ventes<h2 id="sales">0 FCFA</h2></div>
+<div class="stat">Dépenses<h2 id="expenses">0 FCFA</h2></div>
+<div class="stat">Bénéfice<h2 id="profit">0 FCFA</h2></div>
+</div>
+</div>
+<div class="card">
+<h3>👥 Ajouter un client</h3>
+<input id="name" placeholder="Nom du client">
+<button onclick="addClient()">Ajouter le client</button>
+<div id="list"></div>
+</div>
+<div class="card">
+<h3>💰 Nouvelle vente</h3>
+<input id="sale" type="number" placeholder="Montant en FCFA">
+<button onclick="addAmount('sale')">Enregistrer la vente</button>
+</div>
+<div class="card">
+<h3>📉 Nouvelle dépense</h3>
+<input id="expense" type="number" placeholder="Montant en FCFA">
+<button onclick="addAmount('expense')">Enregistrer la dépense</button>
+</div>
+</main>
+<script>
+let d=JSON.parse(localStorage.getItem("nexa")||'{"clients":[],"sale":0,"expense":0}');
+function save(){
+localStorage.setItem("nexa",JSON.stringify(d));
+render();
+}
+function addClient(){
+let n=document.getElementById("name").value.trim();
+if(!n)return alert("Entrez un nom");
+d.clients.push(n);
+document.getElementById("name").value="";
+save();
+}
+function addAmount(type){
+let v=Number(document.getElementById(type).value);
+if(!Number.isFinite(v)||v<=0)return alert("Montant invalide");
+d[type]+=v;
+document.getElementById(type).value="";
+save();
+}
+function render(){
+document.getElementById("clients").textContent=d.clients.length;
+document.getElementById("sales").textContent=d.sale.toLocaleString("fr-FR")+" FCFA";
+document.getElementById("expenses").textContent=d.expense.toLocaleString("fr-FR")+" FCFA";
+document.getElementById("profit").textContent=(d.sale-d.expense).toLocaleString("fr-FR")+" FCFA";
+document.getElementById("list").innerHTML=d.clients.map(n=>"<div class='item'>👤 "+n.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))+"</div>").join("");
+}
+render();
+</script>
+</body>
+</html>
