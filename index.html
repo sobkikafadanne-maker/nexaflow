@@ -1,345 +1,48 @@
-
-<!DOCTYPE html><!DOCTYPE html>
-<html lang="fr">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport"createClient content="width=device-width, initial-scale=1">
-<title>NexaFlow</title>
-<style>
-body{font-family:Arial;background:#f1f5f9;margin:0;color:#172554}
-header{background:#172554;color:white;padding:20px}
-main{padding:16px;max-width:700px;margin:auto}
-.card{background:white;padding:18px;border-radius:14px;margin:15px 0}
-.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.stat{background:#eff6ff;padding:14px;border-radius:10px}
-h2{color:#2563eb}
-input,button{box-sizing:border-box;width:100%;padding:13px;margin:7px 0;border-radius:8px}
-input{border:1px solid #cbd5e1}
-button{background:#2563eb;color:white;border:0;font-weight:bold}
-button.secondary{background:#475569}
-.item{padding:10px;border-bottom:1px solid #ddd}
-.hidden{display:none}
-#message{padding:10px;border-radius:8px;white-space:pre-wrap}
-.error{background:#fee2e2;color:#991b1b}
-.success{background:#dcfce7;color:#166534}
-</style>
-</head>
-<body>
-
-<header>
-<h1>🚀 NexaFlow</h1>
-<p>La gestion intelligente de votre entreprise</p>
-</header>
-
-<main>
-<div id="message" class="hidden"></div>
-
-<!-- CONNEXION -->
-<section id="auth" class="card">
-<h3>🔐 Accès commerçant</h3>
-<p>Créez votre compte ou connectez-vous.</p>
-<input id="email" type="email" placeholder="Adresse e-mail">
-<input id="password" type="password" placeholder="Mot de passe (6 caractères minimum)">
-<button onclick="signUp()">Créer mon compte</button>
-<button class="secondary" onclick="signIn()">Me connecter</button>
-</section>
-
-<!-- APPLICATION -->
-<section id="app" class="hidden">
-
-<div class="card">
-<p>Compte connecté : <strong id="account"></strong></p>
-<button class="secondary" onclick="signOut()">Se déconnecter</button>
-</div>
-
-<div class="card">
-<h3>Tableau de bord</h3>
-<div class="stats">
-<div class="stat">Clients<h2 id="clients">0</h2></div>
-<div class="stat">Ventes<h2 id="sales">0 FCFA</h2></div>
-<div class="stat">Dépenses<h2 id="expenses">0 FCFA</h2></div>
-<div class="stat">Bénéfice<h2 id="profit">0 FCFA</h2></div>
-</div>
-<button class="secondary" onclick="loadData()">Actualiser les données</button>
-</div>
-
-<div class="card">
-<h3>👥 Ajouter un client</h3>
-<input id="name" placeholder="Nom du client">
-<button onclick="addClient()">Ajouter le client</button>
-<div id="list"></div>
-</div>
-
-<div class="card">
-<h3>💰 Nouvelle vente</h3>
-<input id="sale" type="number" min="1" placeholder="Montant en FCFA">
-<button onclick="addAmount('sales','sale')">Enregistrer la vente</button>
-</div>
-
-<div class="card">
-<h3>📉 Nouvelle dépense</h3>
-<input id="expense" type="number" min="1" placeholder="Montant en FCFA">
-<button onclick="addAmount('expenses','expense')">Enregistrer la dépense</button>
-</div>
-
-</section>
-</main>
-
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script>
-const SUPABASE_URL = "https://eizfgocfkpsgxbfjdxok.supabase.co";
-const SUPABASE_KEY = "sb_publishable_TFFsS-orHkLzhpBGKmurOA_S4L_a_2I";
-
-const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-
-let currentUser = null;
-
-function message(text, type="error"){
-  const box = document.getElementById("message");
-  box.textContent = text;
-  box.className = type;
-}
-
-function clearMessage(){
-  const box = document.getElementById("message");
-  box.textContent = "";
-  box.className = "hidden";
-}
-
-function showApp(user){
-  currentUser = user;
-  document.getElementById("auth").classList.add("hidden");
-  document.getElementById("app").classList.remove("hidden");
-  document.getElementById("account").textContent = user.email;
-  clearMessage();
-  loadData();
-}
-
-function showAuth(){
-  currentUser = null;
-  document.getElementById("auth").classList.remove("hidden");
-  document.getElementById("app").classList.add("hidden");
-}
-
-async function signUp(){
-  clearMessage();
-  const email = document.getElementById("email").value.trim();
-  const password = document.getElementById("password").value;
-
-  if(!email || password.length < 6){
-    return message("Entre une adresse e-mail valide et un mot de passe d'au moins 6 caractères.");
-  }
-
-  const {data,error} = await db.auth.signUp({email,password});
-
-  if(error) return message("Inscription impossible : " + error.message);
-
-  if(data.session){
-    showApp(data.user);
-  }else{
-    message("Compte créé ! Vérifie ta boîte e-mail pour confirmer ton inscription, puis connecte-toi.", "success");
-  }
-}
-
-async function signIn(){
-  clearMessage();
-  const email = document.getElementById("email").value.trim();
-  const password = document.getElementById("password").value;
-
-  if(!email || !password){
-    return message("Entre ton adresse e-mail et ton mot de passe.");
-  }
-
-  const {data,error} = await db.auth.signInWithPassword({email,password});
-
-  if(error) return message("Connexion impossible : " + error.message);
-
-  showApp(data.user);
-}
-
-async function signOut(){
-  const {error} = await db.auth.signOut();
-  if(error) return message("Erreur de déconnexion : " + error.message);
-  showAuth();
-  message("Tu es déconnecté.", "success");
-}
-
-async function loadData(){
-  if(!currentUser) return;
-
-  const [clientsResult,salesResult,expensesResult] = await Promise.all([
-    db.from("clients").select("name").order("created_at",{ascending:false}),
-    db.from("sales").select("amount"),
-    db.from("expenses").select("amount")
-  ]);
-
-  if(clientsResult.error) return message("Erreur clients : " + clientsResult.error.message);
-  if(salesResult.error) return message("Erreur ventes : " + salesResult.error.message);
-  if(expensesResult.error) return message("Erreur dépenses : " + expensesResult.error.message);
-
-  const clients = clientsResult.data || [];
-  const sales = salesResult.data || [];
-  const expenses = expensesResult.data || [];
-
-  const totalSales = sales.reduce((sum,row)=>sum + Number(row.amount || 0),0);
-  const totalExpenses = expenses.reduce((sum,row)=>sum + Number(row.amount || 0),0);
-
-  document.getElementById("clients").textContent = clients.length;
-  document.getElementById("sales").textContent = totalSales.toLocaleString("fr-FR") + " FCFA";
-  document.getElementById("expenses").textContent = totalExpenses.toLocaleString("fr-FR") + " FCFA";
-  document.getElementById("profit").textContent = (totalSales-totalExpenses).toLocaleString("fr-FR") + " FCFA";
-
-  const list = document.getElementById("list");
-  list.replaceChildren();
-
-  clients.forEach(client=>{
-    const item = document.createElement("div");
-    item.className = "item";
-    item.textContent = "👤 " + client.name;
-    list.appendChild(item);
-  });
-}
-
-async function addClient(){
-  clearMessage();
-  if(!currentUser) return;
-
-  const name = document.getElementById("name").value.trim();
-  if(!name) return message("Entre le nom du client.");
-
-  const {error} = await db.from("clients").insert({
-    user_id: currentUser.id,
-    name: name
-  });
-
-  if(error) return message("Impossible d'ajouter le client : " + error.message);
-
-  document.getElementById("name").value = "";
-  message("Client ajouté et sauvegardé en ligne.", "success");
-  loadData();
-}
-
-async function addAmount(table,inputId){
-  clearMessage();
-  if(!currentUser) return;
-
-  const input = document.getElementById(inputId);
-  const amount = Number(input.value);
-
-  if(!Number.isFinite(amount) || amount <= 0){
-    return message("Entre un montant valide supérieur à zéro.");
-  }
-
-  const {error} = await db.from(table).insert({
-    user_id: currentUser.id,
-    amount: amount
-  });
-
-  if(error) return message("Enregistrement impossible : " + error.message);
-
-  input.value = "";
-  message("Opération enregistrée en ligne.", "success");
-  loadData();
-}
-
-db.auth.onAuthStateChange((event,session)=>{
-  if(session?.user){
-    showApp(session.user);
-  }else{
-    showAuth();
-  }
-});
-
-db.auth.getSession().then(({data,error})=>{
-  if(error) return message("Erreur de session : " + error.message);
-  if(data.session?.user){
-    showApp(data.session.user);
-  }else{
-    showAuth();
-  }
-});
-</script>
-</body>
-</html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NexaFlow</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-body{font-family:Arial;background:#f1f5f9;margin:0;color:#172554}
-header{background:#172554;color:white;padding:25px}
-main{padding:16px;max-width:700px;margin:auto}
-.card{background:white;padding:18px;border-radius:14px;margin:15px 0}
-.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.stat{background:#eff6ff;padding:14px;border-radius:10px}
-h2{color:#2563eb}
-input,button{box-sizing:border-box;width:100%;padding:13px;margin:7px 0;border-radius:8px}
-input{border:1px solid #cbd5e1}
-button{background:#2563eb;color:white;border:0;font-weight:bold}
-.item{padding:10px;border-bottom:1px solid #ddd}
+*{box-sizing:border-box}body{font-family:Arial,sans-serif;background:#f1f5f9;margin:0;color:#172554}header{background:#172554;color:white;padding:22px}main{padding:16px;max-width:760px;margin:auto}.card{background:white;padding:18px;border-radius:14px;margin:15px 0}h2{color:#2563eb}.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}.stat{background:#eff6ff;padding:14px;border-radius:10px;min-height:95px}.stat strong{display:block;font-size:23px;color:#2563eb;margin-top:9px}input,button{width:100%;padding:13px;margin:7px 0;border-radius:8px;font-size:16px}input{border:1px solid #cbd5e1}button{background:#2563eb;color:white;border:0;font-weight:bold}.secondary{background:#475569}.item{padding:11px;border-bottom:1px solid #ddd}.hidden{display:none!important}.message{padding:12px;border-radius:8px;margin:10px 0}.error{background:#fee2e2;color:#991b1b}.success{background:#dcfce7;color:#166534}.muted{color:#64748b;font-size:14px;line-height:1.5}
 </style>
 </head>
 <body>
-<header>
-<h1>🚀 NexaFlow</h1>
-<p>La gestion intelligente de votre entreprise</p>
-</header>
+<header><h1>🚀 NexaFlow</h1><p>La gestion intelligente de votre entreprise</p></header>
 <main>
-<div class="card">
-<h3>Tableau de bord</h3>
-<div class="stats">
-<div class="stat">Clients<h2 id="clients">0</h2></div>
-<div class="stat">Ventes<h2 id="sales">0 FCFA</h2></div>
-<div class="stat">Dépenses<h2 id="expenses">0 FCFA</h2></div>
-<div class="stat">Bénéfice<h2 id="profit">0 FCFA</h2></div>
-</div>
-</div>
-<div class="card">
-<h3>👥 Ajouter un client</h3>
-<input id="name" placeholder="Nom du client">
-<button onclick="addClient()">Ajouter le client</button>
-<div id="list"></div>
-</div>
-<div class="card">
-<h3>💰 Nouvelle vente</h3>
-<input id="sale" type="number" placeholder="Montant en FCFA">
-<button onclick="addAmount('sale')">Enregistrer la vente</button>
-</div>
-<div class="card">
-<h3>📉 Nouvelle dépense</h3>
-<input id="expense" type="number" placeholder="Montant en FCFA">
-<button onclick="addAmount('expense')">Enregistrer la dépense</button>
-</div>
-</main>
+<section class="card" id="authCard"><h2>🔐 Accès commerçant</h2><p class="muted">Créez votre compte ou connectez-vous.</p><input id="email" type="email" placeholder="Adresse e-mail" autocomplete="email"><input id="password" type="password" placeholder="Mot de passe (6 caractères minimum)" autocomplete="current-password"><button id="signup">Créer mon compte</button><button id="login" class="secondary">Me connecter</button><div id="authMsg" aria-live="polite"></div></section>
+<section id="app" class="hidden">
+<div class="card"><p>Compte connecté : <strong id="account"></strong></p><button id="logout" class="secondary">Se déconnecter</button></div>
+<div class="card"><h2>Tableau de bord</h2><div class="stats"><div class="stat">Clients<strong id="clientsCount">0</strong></div><div class="stat">Ventes<strong id="salesTotal">0 FCFA</strong></div><div class="stat">Dépenses<strong id="expensesTotal">0 FCFA</strong></div><div class="stat">Bénéfice<strong id="profit">0 FCFA</strong></div></div><button id="refresh" class="secondary">Actualiser les données</button></div>
+<div class="card"><h2>👥 Ajouter un client</h2><input id="clientName" placeholder="Nom du client"><button id="addClient">Ajouter le client</button><div id="clientList"></div></div>
+<div class="card"><h2>💰 Nouvelle vente</h2><input id="saleAmount" type="number" min="1" step="1" inputmode="numeric" placeholder="Montant en FCFA"><button id="addSale">Enregistrer la vente</button></div>
+<div class="card"><h2>📉 Nouvelle dépense</h2><input id="expenseAmount" type="number" min="1" step="1" inputmode="numeric" placeholder="Montant en FCFA"><button id="addExpense">Enregistrer la dépense</button></div><div id="appMsg" aria-live="polite"></div>
+</section></main>
 <script>
-let d=JSON.parse(localStorage.getItem("nexa")||'{"clients":[],"sale":0,"expense":0}');
-function save(){
-localStorage.setItem("nexa",JSON.stringify(d));
-render();
-}
-function addClient(){
-let n=document.getElementById("name").value.trim();
-if(!n)return alert("Entrez un nom");
-d.clients.push(n);
-document.getElementById("name").value="";
-save();
-}
-function addAmount(type){
-let v=Number(document.getElementById(type).value);
-if(!Number.isFinite(v)||v<=0)return alert("Montant invalide");
-d[type]+=v;
-document.getElementById(type).value="";
-save();
-}
-function render(){
-document.getElementById("clients").textContent=d.clients.length;
-document.getElementById("sales").textContent=d.sale.toLocaleString("fr-FR")+" FCFA";
-document.getElementById("expenses").textContent=d.expense.toLocaleString("fr-FR")+" FCFA";
-document.getElementById("profit").textContent=(d.sale-d.expense).toLocaleString("fr-FR")+" FCFA";
-document.getElementById("list").innerHTML=d.clients.map(n=>"<div class='item'>👤 "+n.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))+"</div>").join("");
-}
-render();
+(()=>{
+const URL="https://eizfgocfkpsgxbfjdxok.supabase.co";
+const KEY="sb_publishable_TFFsS-orHkLzhpBGKmurOA_S4L_a_2I";
+const db=window.supabase.createClient(URL,KEY),$=id=>document.getElementById(id);
+let user=null;const money=n=>Number(n||0).toLocaleString("fr-FR")+" FCFA";
+function msg(id,t,ok=false){$(id).textContent=t;$(id).className="message "+(ok?"success":"error")}
+function clear(id){$(id).textContent="";$(id).className=""}
+function show(u){user=u;if(u){$("authCard").classList.add("hidden");$("app").classList.remove("hidden");$("account").textContent=u.email;load()}else{$("authCard").classList.remove("hidden");$("app").classList.add("hidden")}}
+async function load(){if(!user)return;try{
+const [c,s,e]=await Promise.all([db.from("clients").select("id,name").eq("user_id",user.id).order("id",{ascending:false}),db.from("sales").select("amount").eq("user_id",user.id),db.from("expenses").select("amount").eq("user_id",user.id)]);
+if(c.error)throw Error("Clients : "+c.error.message);if(s.error)throw Error("Ventes : "+s.error.message);if(e.error)throw Error("Dépenses : "+e.error.message);
+const st=(s.data||[]).reduce((a,x)=>a+Number(x.amount||0),0),et=(e.data||[]).reduce((a,x)=>a+Number(x.amount||0),0);
+$("clientsCount").textContent=(c.data||[]).length;$("salesTotal").textContent=money(st);$("expensesTotal").textContent=money(et);$("profit").textContent=money(st-et);
+$("clientList").replaceChildren();(c.data||[]).forEach(x=>{const d=document.createElement("div");d.className="item";d.textContent="👤 "+x.name;$("clientList").appendChild(d)});clear("appMsg");
+}catch(err){msg("appMsg","Erreur de chargement : "+err.message)}}
+async function signup(){clear("authMsg");const email=$("email").value.trim(),password=$("password").value;if(!email||password.length<6)return msg("authMsg","Entre un e-mail valide et un mot de passe d'au moins 6 caractères.");const {data,error}=await db.auth.signUp({email,password});if(error)return msg("authMsg",error.message);if(data.session)show(data.user);else msg("authMsg","Compte créé. Vérifie ton e-mail pour confirmer l'inscription, puis connecte-toi.",true)}
+async function login(){clear("authMsg");const email=$("email").value.trim(),password=$("password").value;if(!email||!password)return msg("authMsg","Entre ton e-mail et ton mot de passe.");const {data,error}=await db.auth.signInWithPassword({email,password});if(error)return msg("authMsg",error.message);show(data.user)}
+async function addClient(){const name=$("clientName").value.trim();if(!name)return msg("appMsg","Entre le nom du client.");const {error}=await db.from("clients").insert({user_id:user.id,name});if(error)return msg("appMsg","Ajout impossible : "+error.message);$("clientName").value="";msg("appMsg","Client enregistré dans Supabase.",true);await load()}
+async function addAmount(table,id){const amount=Number($(id).value);if(!Number.isFinite(amount)||amount<=0)return msg("appMsg","Entre un montant valide supérieur à zéro.");const {error}=await db.from(table).insert({user_id:user.id,amount});if(error)return msg("appMsg","Enregistrement impossible : "+error.message);$(id).value="";msg("appMsg","Opération enregistrée dans Supabase.",true);await load()}
+$("signup").onclick=signup;$("login").onclick=login;$("logout").onclick=async()=>{const {error}=await db.auth.signOut();if(error)msg("appMsg",error.message)};$("refresh").onclick=load;$("addClient").onclick=addClient;$("addSale").onclick=()=>addAmount("sales","saleAmount");$("addExpense").onclick=()=>addAmount("expenses","expenseAmount");
+db.auth.onAuthStateChange((_event,session)=>show(session?session.user:null));db.auth.getSession().then(({data,error})=>{if(error)msg("authMsg",error.message);else show(data.session?data.session.user:null)});
+})();
 </script>
 </body>
 </html>
